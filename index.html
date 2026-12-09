@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>사용성 테스트</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; font: 16px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #fff; color: #111; }
+  .page { max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .q { margin: 20px 0; } .q p { margin: 0 0 8px; font-weight: 600; }
+  label.opt { display: block; padding: 10px 12px; margin: 6px 0; border: 1px solid #ccc; border-radius: 8px; }
+  label.opt:has(input:checked) { border-color: #111; background: #f2f2f2; }
+  textarea { width: 100%; min-height: 72px; font: inherit; padding: 8px; border: 1px solid #ccc; border-radius: 8px; }
+  .scale { display: flex; gap: 6px; } .scale label { flex: 1; text-align: center; padding: 10px 0; border: 1px solid #ccc; border-radius: 8px; }
+  .scale label:has(input:checked) { border-color: #111; background: #f2f2f2; } .scale input { display: none; }
+  .q.missing p { color: #c00; } .err { color: #c00; font-size: 14px; margin-top: 12px; }
+  .hint { color: #555; font-size: 13px; display: flex; justify-content: space-between; }
+  button.main { width: 100%; padding: 14px; font: inherit; font-weight: 600; border: 0; border-radius: 10px; background: #111; color: #fff; margin-top: 16px; }
+  button.main:disabled { background: #bbb; }
+  button.sub { width: 100%; padding: 12px; font: inherit; border: 1px solid #ccc; border-radius: 10px; background: #fff; margin-top: 8px; }
+  .scenario { padding: 16px; border-radius: 10px; background: #f4f4f4; }
+  #proto { position: fixed; inset: 0; overflow-y: auto; background: #000; display: none; }
+  #frame { position: relative; width: 100%; max-width: 480px; margin: 0 auto; }
+  #frame img { display: block; width: 100%; user-select: none; -webkit-user-drag: none; }
+  .spot { position: absolute; background: transparent; border: 0; padding: 0; }
+  #endBtn { position: fixed; right: 10px; bottom: 10px; z-index: 5; padding: 8px 12px; font-size: 13px; border: 0; border-radius: 16px; background: rgba(0,0,0,.65); color: #fff; }
+  #sheet { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.45); display: none; align-items: flex-end; }
+  #sheet .box { width: 100%; max-width: 480px; margin: 0 auto; background: #fff; border-radius: 14px 14px 0 0; padding: 16px 16px 28px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page" id="view"></div>
+<div id="proto"><div id="frame"></div><button id="endBtn" type="button">과업 메뉴</button></div>
+<div id="sheet"><div class="box">
+  <div class="scenario" id="sheetScenario"></div>
+  <button class="sub" type="button" id="sheetClose">계속하기</button>
+  <button class="sub" type="button" id="sheetDone">다 했어요</button>
+  <button class="sub" type="button" id="sheetGiveup">포기할게요</button>
+</div></div>
+<script src="screens.js"></script>
+<script src="rec.js"></script>
+<script>
+// 문항 원문: ut-plan.md §3. 키: PRE-1, MC-1~3(객관식 Q1~Q3), OPEN-1~3(주관식 1~3), Q-1~3(척도 1~3, analyze_baseline 중앙값 대상)
+const SCENARIO = "출근 전 빠르게 픽업하려고 합니다. 가까운 익스프레스 매장의 디카페인 아이스 아메리카노를 장바구니에 담아주세요.";
+const PRE = [{ key: "PRE-1", type: "mc", text: "매머드 익스프레스 매장을 이용해 본 적이 있나요?", opts: ["예", "아니요", "잘 모르겠음"] }];
+const POST = [
+  { key: "MC-1", type: "mc", text: "매장을 선택할 때 가장 먼저 확인한 정보는 무엇이었나요?", opts: ["거리", "매장 유형(익스프레스·일반)", "원하는 메뉴 주문 가능 여부", "매장 이름", "별도 정보 확인 없이 바로 눈에 띈 매장 선택"] },
+  { key: "MC-2", type: "mc", text: "메뉴 탐색 중 가장 헷갈렸던 부분은 무엇이었나요?", opts: ["카테고리 구조", "메뉴 분류 기준", "디카페인 메뉴 위치", "특별히 없었음"] },
+  { key: "MC-3", type: "mc", text: "주문 과정에서 가장 불편했던 요소는 무엇이었나요?", opts: ["매장 선택", "매장 유형 구분", "메뉴 탐색", "정보 부족", "특별히 없었음"] },
+  { key: "OPEN-1", type: "open", text: "매장을 선택할 때 고민하거나 멈췄던 순간이 있다면, 그 이유는 무엇인가요?" },
+  { key: "OPEN-2", type: "open", text: "어느 매장에서 더 빠르게 주문할 수 있을지 판단할 수 있었나요? 그렇게 생각한 근거나 판단하기 어려웠던 이유를 알려주세요." },
+  { key: "OPEN-3", type: "open", text: "메뉴를 찾으면서 불편하거나 헷갈렸던 부분이 있었다면 말씀해 주세요." },
+  { key: "Q-1", type: "scale", text: "매장 유형의 차이가 화면에서 명확하게 전달되었다." },
+  { key: "Q-2", type: "scale", text: "메뉴 카테고리 구조가 직관적이었다." },
+  { key: "Q-3", type: "scale", text: "주문 흐름이 자연스럽게 이어졌다고 느꼈다." },
+];
+
+const params = new URLSearchParams(location.search);
+// A/B 배정: ut-plan-ab §3 목록(ASSIGN) 우선, 목록 밖은 ?v=A|B (screens.js variantFor)
+const variant = variantFor(params.get("pid") || "", params.get("v")), SCREENS = variant ? screensFor(variant) : {};
+let lastScr03 = "SCR-03";  // B: 뒤로 가기는 마지막으로 본 칩 상태로 돌아간다
+const pid = params.get("pid") || "", origin = params.get("origin") === "real" ? "real" : "pilot";
+const sid = "S-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+const rec = createRecorder({ study_id: CONFIG.study_id, participant_id: pid, session_id: sid, experiment_id: CONFIG.experiment_id,
+  variant_id: variant || "", prototype_version: CONFIG.prototype_version, data_origin: origin });
+const backup = () => { try { localStorage.setItem("ut-" + sid, JSON.stringify(rec.events)); } catch (e) {} };
+const log = (n, f) => { const e = rec.log(n, f); backup(); return e; };
+const $ = id => document.getElementById(id), view = $("view");
+let cur = null, ended = false;
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+function intro() {
+  if (/^P\d{2,3}$/.test(pid) && !variant) { view.innerHTML = `<h1>링크를 확인해 주세요</h1><p>이 링크의 시안 정보가 맞지 않습니다. 운영자에게 받은 링크로 다시 접속해 주세요.</p>`; return; }
+  if (!/^P\d{2,3}$/.test(pid)) { view.innerHTML = `<h1>링크를 확인해 주세요</h1><p>이 링크에는 참가자 번호가 없습니다. 운영자에게 받은 링크로 다시 접속해 주세요.</p>`; return; }
+  // 하네스 기본 안내 (gates.md §7·§11) — 이 화면에서는 아무것도 기록하지 않는다
+  view.innerHTML = `<h1>사용성 테스트</h1><p>사용성 테스트입니다. 화면 이동과 응답은 가명으로 기록되어 결과 분석에만 쓰입니다.</p>
+    ${origin === "pilot" ? `<p class="hint">점검용(pilot) 세션</p>` : ""}<button class="main" id="go" type="button">시작</button>`;
+  $("go").onclick = () => { rec.consent({ ua: navigator.userAgent, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio }); backup();  // 기기·브라우저 기록 (ut-plan-baseline §4)
+    survey("사전 질문", PRE, "pre", "SESSION", scenario); };
+}
+
+function survey(title, qs, phase, task_id, next) {
+  view.innerHTML = `<h1>${title}</h1>` + qs.map(q => `<div class="q" data-key="${q.key}"><p>${esc(q.text)}</p>` + (
+    q.type === "mc" ? q.opts.map(o => `<label class="opt"><input type="radio" name="${q.key}" value="${esc(o)}"> ${esc(o)}</label>`).join("") :
+    q.type === "open" ? `<textarea name="${q.key}" placeholder="자유롭게 적어 주세요"></textarea>` :
+    `<div class="scale">${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="${q.key}" value="${v}">${v}</label>`).join("")}</div><div class="hint"><span>전혀 그렇지 않다</span><span>매우 그렇다</span></div>`
+  ) + `</div>`).join("") + `<p class="err" id="err" hidden>모든 질문에 답해 주세요.</p><button class="main" id="next" type="button">다음</button>`;
+  window.scrollTo(0, 0);
+  $("next").onclick = () => {
+    const answers = {};
+    for (const q of qs) { const v = q.type === "open" ? view.querySelector(`[name="${q.key}"]`).value.trim() : (view.querySelector(`[name="${q.key}"]:checked`) || {}).value; if (v) answers[q.key] = v; }
+    // 모든 질문 필수 (gates.md §9-1) — 하나라도 비면 넘어가지 않는다
+    const missing = qs.filter(q => !answers[q.key]);
+    view.querySelectorAll(".q").forEach(el => el.classList.toggle("missing", missing.some(q => q.key === el.dataset.key)));
+    $("err").hidden = !missing.length;
+    if (missing.length) { view.querySelector(`.q[data-key="${missing[0].key}"]`).scrollIntoView({ block: "center" }); return; }
+    log("survey_submit", { task_id, extra: { phase, answers } });
+    next();
+  };
+}
+
+function scenario() {
+  view.innerHTML = `<h1>과업</h1><div class="scenario">${esc(SCENARIO)}</div>
+    <p class="hint">결제는 하지 않습니다. 진행 중 오른쪽 아래 '과업 메뉴'에서 과업을 다시 보거나 끝낼 수 있습니다.</p>
+    <button class="main" id="go" type="button">과업 시작</button>`;
+  $("go").onclick = () => { rec.taskStart(CONFIG.task_id, 1); backup(); $("proto").style.display = "block"; show(CONFIG.start); };
+}
+
+function show(id) {
+  // 다른 화면에서 매장 선택으로 돌아올 때만 마지막 칩 상태로. 칩 '전체'(SCR-03 → SCR-03)는 그대로
+  if (id === "SCR-03" && cur && !cur.startsWith("SCR-03")) id = lastScr03;
+  if (id.startsWith("SCR-03")) lastScr03 = id;
+  cur = id; const s = SCREENS[id], f = $("frame");
+  f.innerHTML = `<img src="${s.img}" alt="">` + s.spots.map(p => `<button class="spot" type="button" aria-label="${p.id}" data-id="${p.id}" data-to="${p.to}"
+    style="left:${p.x / 393 * 100}%;top:${p.y / s.h * 100}%;width:${p.w / 393 * 100}%;height:${p.h / s.h * 100}%"></button>`).join("");
+  $("proto").scrollTop = 0;
+  log("screen_view", { task_id: CONFIG.task_id, screen_id: id });
+  if (id === CONFIG.success) finish("task_success");
+}
+
+$("frame").addEventListener("click", ev => {
+  if (ended) return;
+  const b = ev.target.closest(".spot");
+  if (b) { log("target_click", { task_id: CONFIG.task_id, screen_id: cur, target_id: `${cur}>${b.dataset.id}` }); show(b.dataset.to); return; }
+  const r = $("frame").getBoundingClientRect();  // 연결 없는 곳 — Figma 좌표로 남김
+  log("unsupported_tap", { task_id: CONFIG.task_id, screen_id: cur, extra: { x: Math.round((ev.clientX - r.left) / r.width * 393), y: Math.round((ev.clientY - r.top) / r.width * 393) } });
+});
+
+$("endBtn").onclick = () => { $("sheetScenario").textContent = SCENARIO; $("sheet").style.display = "flex"; };
+$("sheetClose").onclick = () => { $("sheet").style.display = "none"; };
+$("sheetDone").onclick = () => { $("sheet").style.display = "none"; finish("task_fail", "self_report_done"); };  // 종료 화면에 닿지 않고 끝냄 = 실패
+$("sheetGiveup").onclick = () => { $("sheet").style.display = "none"; finish("task_abandon", "give_up"); };
+
+function finish(name, reason) {
+  if (ended) return; ended = true;
+  rec.taskEnd(name, { task_id: CONFIG.task_id, screen_id: cur, extra: reason ? { reason } : undefined }); backup();
+  $("endBtn").hidden = true;
+  setTimeout(() => { $("proto").style.display = "none"; survey("사후 질문", POST, "post", CONFIG.task_id, done); }, name === "task_success" ? 1500 : 0);
+}
+
+async function done() {
+  view.innerHTML = `<h1>기록을 보내는 중…</h1>`;
+  try {
+    if (!CONFIG.collect_url) throw new Error("no collect_url");
+    // text/plain 으로 보내 CORS 사전 요청을 피한다 (Apps Script doPost)
+    const r = await fetch(CONFIG.collect_url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ cols: COLS, events: rec.events }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || "rejected");
+    try { localStorage.removeItem("ut-" + sid); } catch (e) {}
+    view.innerHTML = `<h1>참여해 주셔서 감사합니다</h1>`;
+  } catch (e) { saveFallback(); }
+}
+
+// 전송 실패 시에만 — 기록 유실 방지용 파일 저장
+function saveFallback() {
+  const name = `${CONFIG.study_id}_${pid}_${sid}_${origin}`;
+  const dl = (data, type, ext) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = `${name}.${ext}`; a.click(); };
+  view.innerHTML = `<h1>참여해 주셔서 감사합니다</h1><p>기록을 자동으로 보내지 못했습니다. 아래 버튼으로 다시 보내거나 파일로 저장해 운영자에게 전달해 주세요.</p>
+    <button class="main" id="retry" type="button">다시 보내기</button><button class="sub" id="csv" type="button">기록 저장 (CSV)</button>`;
+  $("retry").onclick = done;
+  $("csv").onclick = () => dl(rec.csv(), "text/csv", "csv");
+}
+
+intro();
+</script>
+</body>
+</html>
